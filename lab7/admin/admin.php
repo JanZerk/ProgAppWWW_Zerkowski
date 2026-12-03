@@ -82,7 +82,7 @@ function FormularzLogowania(string $komunikat = "", string $login = ""): void
     echo "<link rel='stylesheet' href='/css/style.css'>";
     echo "<br><a href='../index.php'>Strona główna</a>";
     ?>
-    form action="admin.php" method="post" class="admin-formularz">
+    <form action="admin.php" method="post" class="admin-formularz">
         <input type="hidden" name="csrf_admin"
                value="<?= htmlspecialchars(
                    $_SESSION["csrf_admin"],
@@ -103,7 +103,7 @@ function FormularzLogowania(string $komunikat = "", string $login = ""): void
                    $login,
                    ENT_QUOTES,
                    "UTF-8"
-               ) ?>" required>
+               ) ?>" required><br>
 
         <label for="haslo">Hasło:</label>
         <input type="password" id="haslo" name="haslo" required>
@@ -170,11 +170,11 @@ function EdytujPodstrone(PDO $pdo, int $id)
                ) ?>">
         <input type="hidden" name="id" value="<?= (int) $w["id"] ?>">
 
-        <div class="admin-pole-stale">Alias: <strong><?= htmlspecialchars(
+        Alias: <strong><?= htmlspecialchars(
             $w["alias"],
             ENT_QUOTES,
             "UTF-8"
-        ) ?></strong></div>
+        ) ?></strong><br>
 
         <label for="tytul">Tytuł:</label>
         <input type="text" id="tytul" name="tytul" maxlength="255" required
@@ -182,14 +182,14 @@ function EdytujPodstrone(PDO $pdo, int $id)
                    $w["page_title"],
                    ENT_QUOTES,
                    "UTF-8"
-               ) ?>">
+               ) ?>"><br>
 
-        <label for="tresc">Treść (HTML):</label>
-        <textarea id="tresc" name="tresc" rows="10"><?= htmlspecialchars(
+        <label for="tresc">Treść (HTML):</label><br>
+        <textarea id="tresc" name="tresc" rows="20" cols="50"><?= htmlspecialchars(
             $w["page_content"],
             ENT_QUOTES,
             "UTF-8"
-        ) ?></textarea>
+        ) ?></textarea><br>
 
         <label class="admin-checkbox" for="publikacja">
             <input type="checkbox" id="publikacja" name="publikacja" value="1"
@@ -217,13 +217,13 @@ function DodajNowaPodstrone(PDO $pdo)
                ) ?>">
 
         <label for="alias">Alias:</label>
-        <input type="text" id="alias" name="alias" maxlength="20" required>
+        <input type="text" id="alias" name="alias" maxlength="20" required><br>
 
         <label for="tytul">Tytuł:</label>
-        <input type="text" id="tytul" name="tytul" maxlength="255" required>
+        <input type="text" id="tytul" name="tytul" maxlength="255" required><br>
 
-        <label for="tresc">Treść (HTML):</label>
-        <textarea id="tresc" name="tresc" rows="10"></textarea>
+        <label for="tresc">Treść (HTML):</label><br>
+        <textarea id="tresc" name="tresc" rows="20", cols="50"></textarea><br>
 
         <label class="admin-checkbox" for="publikacja">
             <input type="checkbox" id="publikacja" name="publikacja" value="1">
