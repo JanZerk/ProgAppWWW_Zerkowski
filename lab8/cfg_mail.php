@@ -1,5 +1,5 @@
 <?php
 
-$adresBazowy = 'baza@sklep.test';
-$emailOd = 'kontakt@sklep.test';
-$emailDo = 'example@mail.test';
+const ADRES_BAZOWY = 'baza@sklep.test';
+const EMAIL_OD = 'kontakt@sklep.test';
+const EMAIL_DO = 'example@mail.test';

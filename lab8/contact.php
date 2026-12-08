@@ -1,83 +1,107 @@
 <?php
-require_once __DIR__ . "/cfg_mail.php";
+require_once __DIR__ . '/cfg_mail.php';        
+require_once __DIR__ . '/vendor/autoload.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception;
 
-require 'vendor/autoload.php';
+$kontakt = ['email' => '', 'temat' => '', 'tresc' => '', 'bledy' => []];
 
-//Create an instance; passing `true` enables exceptions
-$mail = new PHPMailer(true);
+function PokazKontakt()
+{
+    global $kontakt;
 
-try {
-    //Server settings
-    $mail->SMTPDebug = SMTP::DEBUG_SERVER;                      
-    $mail->isSMTP();                                            
-    $mail->Host       = '127.0.0.1';                     
-    $mail->SMTPAuth   = false;                                        
-    $mail->Port       = 1025;                                    
+    if (isset($_GET['wyslano'])) {
+        echo '<p>Dziękujemy za wiadomość, wkrótce odezwiemy się z odpowiedzią.</p>';
+        return;
+    }
 
-    //Recipients
-    $mail->setFrom($emailOd);
-    $mail->addAddress($emailDo);   
-
-
-
-    $mail->isHTML(true);                                  //Set email format to HTML
-    $mail->Subject = 'Here is the subject';
-    $mail->Body    = 'This is the HTML message body <b>in bold!</b>';
-    $mail->AltBody = 'This is the body in plain text for non-HTML mail clients';
-
-    $mail->send();
-    echo 'Message has been sent';
-} catch (Exception $e) {
-    echo "Message could not be sent. Mailer Error: {$mail->ErrorInfo}";
-}
-
-function PokazKontakt(){
+    foreach ($kontakt['bledy'] as $blad) {
+        echo '<p class="blad">' . htmlspecialchars($blad, ENT_QUOTES, 'UTF-8') . '</p>';
+    }
     ?>
-    <form id="formularz-kontakt" method="post" action="kontakt.html">
-    <div>
-        <label for="input-email">Proszę podać E-mail :</label>
-        <input type="email" id="input-email" name="email" required>
-    </div>
-    <div>
-        <label for="input-produkt">Którego produktu dotyczy zapytanie? :</label>
-        <select id="input-produkt" name="produkt" required>
-            <option value="">Wybierz produkt</option>
-            <option value="produkt1">Kettlebell</option>
-            <option value="produkt2">Shaker</option>
-            <option value="produkt3">Tanktop</option>
-        </select>
-    </div>
-    <div>
-        <label for="input-ilosc">Liczba sztuk produktu (1-5):</label>
-        <input type="number" id="input-ilosc" name="ilosc" required min="1" max="5" step="1">
-        <p id="wartosc-zapytania"></p>
-    </div>
-    <div>
-        <label for="input-wiadomosc">Proszę opisać zapytanie (10-500 znaków):</label>
-        <textarea id="input-wiadomosc" name="wiadomosc" required minlength="10" maxlength="500"></textarea>
-    </div>
-    <p id="blad-wiadomosc" hidden>Proszę podać wiadomość z minimum 10 znaków</p>
-    <div>
-        <button type="submit">Sprawdź zapytanie</button>
-    </div>
-    <div id="podglad" hidden>
-        <h2>Podgląd zapytania</h2>
-        <p>Produkt: <span id="podglad-produkt"></span></p>
-        <p>Liczba sztuk: <span id="podglad-ilosc"></span></p>
-        <p>Wartość zapytania: <span id="podglad-wartosc"></span></p>
-        <p>Wiadomość: <span id="podglad-wiadomosc"></span></p>
-    </div>
-</form>
-<?php
+    <form id="formularz-kontakt" class="formularz-kontakt" method="post" action="index.php?idp=kontakt">
+        <div>
+            <label for="input-email">Proszę podać E-mail:</label>
+            <input type="email" id="input-email" name="email"
+                   value="<?= htmlspecialchars($kontakt['email'], ENT_QUOTES, 'UTF-8') ?>" required>
+        </div>
+        <div>
+            <label for="input-temat">Temat:</label>
+            <input type="text" id="input-temat" name="temat"
+                   value="<?= htmlspecialchars($kontakt['temat'], ENT_QUOTES, 'UTF-8') ?>"
+                   required minlength="3" maxlength="120">
+        </div>
+        <div>
+            <label for="input-tresc">Proszę opisać zapytanie (10-2000 znaków):</label>
+            <textarea id="input-tresc" name="tresc" required minlength="10" maxlength="2000"><?= htmlspecialchars($kontakt['tresc'], ENT_QUOTES, 'UTF-8') ?></textarea>
+        </div>
+        <div>
+            <button type="submit">Wyślij mail</button>
+        </div>
+    </form>
+    <?php
 }
 
+function WyslijMailKontakt(?string $email, ?string $temat, ?string $tresc): void
+{
+    global $kontakt;
 
+    $kontakt['email'] = $email ?? '';
+    $kontakt['temat'] = $temat ?? '';
+    $kontakt['tresc'] = $tresc ?? '';
 
+    $bledy = [];
+    if ($email === null || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $bledy[] = 'Podano błędny adres e-mail.';
+    }
+    if ($temat === null || mb_strlen($temat) < 3 || mb_strlen($temat) > 120) {
+        $bledy[] = 'Temat musi mieć od 3 do 120 znaków.';
+    }
+    if ($tresc === null || mb_strlen($tresc) < 10 || mb_strlen($tresc) > 2000) {
+        $bledy[] = 'Treść musi mieć od 10 do 2000 znaków.';
+    }
 
+    if ($bledy) {
+        http_response_code(400);
+        $kontakt['bledy'] = $bledy;
+        return;
+    }
 
+    $mail = new PHPMailer(true);
+    try {
+        $mail->CharSet   = 'UTF-8';
+        $mail->isSMTP();
+        $mail->Host      = '127.0.0.1';
+        $mail->Port      = 1025;
+        $mail->SMTPAuth  = false;
+        $mail->SMTPDebug = 0;
+        $mail->Timeout   = 10;
 
+        $mail->setFrom(EMAIL_OD);
+        $mail->addAddress(EMAIL_DO);
+        $mail->addReplyTo($email);
 
+        $mail->Subject = 'Wiadomość z formularza kontaktowego GymShop';
+        $mail->Body    = "Temat: $temat\nOd: $email\n\n$tresc";
+
+        $mail->send();
+    } catch (Exception $e) {
+        error_log('Mailer error: ' . $mail->ErrorInfo);
+        http_response_code(503);
+        $kontakt['bledy'] = ['Usługa chwilowo niedostępna. Spróbuj ponownie później.'];
+        return;
+    }
+
+    header('Location: index.php?idp=kontakt&wyslano=1', true, 303);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['idp'] ?? '') === 'kontakt') {
+    $email = $_POST['email'] ?? null;
+    $temat = $_POST['temat'] ?? null;
+    $tresc = $_POST['tresc'] ?? null;
+
+    WyslijMailKontakt($email, $temat, $tresc);
+}
