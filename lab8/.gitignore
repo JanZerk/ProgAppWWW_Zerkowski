@@ -3,3 +3,5 @@ logs
 admin/cfg_admin.php
 html/
 vendor/
+cfg/cfg.php
+cfg/cfg_auth.php

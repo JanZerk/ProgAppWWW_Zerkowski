@@ -3,8 +3,11 @@
 $akcja = $_GET["akcja"] ?? "lista";
 const AKCJE = ["lista", "edytuj", "usun", "nowa"];
 require_once __DIR__ . "/../includes/sesja.php";
-require __DIR__ . "/cfg_admin.php";
+require_once __DIR__ . "/cfg_admin.php";
+require_once __DIR__ . "/../cfg/cfg_auth.php";
 require_once __DIR__ . "/../vendor/autoload.php";
+
+
 
 function SprawdzCSRF($csrf)
 {
@@ -281,6 +284,21 @@ if (isset($_POST["wyloguj"])) {
     exit();
 }
 
+if (($_SESSION["admin_zalogowany"] ?? false) === true) {
+    $sth = $pdoAuth->prepare(
+        'SELECT session_version FROM admin_accounts WHERE id = :id'
+    );
+    $sth->execute([':id' => $_SESSION["admin_id"] ?? 0]);
+    $wersja = $sth->fetchColumn();
+
+    if ($wersja === false || $wersja !== ($_SESSION["session_version"] ?? 0)) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        header("Location: admin.php", true, 303);
+        exit();
+    }
+}
+
 /* --- Zalogowany --- */
 if (($_SESSION["admin_zalogowany"] ?? false) === true) {
 
@@ -434,9 +452,15 @@ if (isset($_POST["login"], $_POST["haslo"])) {
         exit();
     }
 
-    if ($login === ADMIN_LOGIN && password_verify($haslo, ADMIN_HASH)) {
+    $sth=$pdoAuth->prepare('SELECT id, password_hash, session_version from admin_accounts WHERE login = :login LIMIT 1');
+    $sth->execute([':login' => $login]);
+    $konto = $sth->fetch();
+
+    if ($konto !== false && password_verify($haslo, $konto["password_hash"])) {
         session_regenerate_id(true);
         $_SESSION["admin_zalogowany"] = true;
+        $_SESSION["admin_id"] = $konto["id"];
+        $_SESSION["session_version"] = $konto["session_version"];
         $_SESSION["csrf_admin"] = bin2hex(random_bytes(32));
         header("Location: admin.php");
         exit();

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/cfg_mail.php';        
+require_once __DIR__ . '/cfg/cfg_mail.php';        
 require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/includes/sesja.php';
 
@@ -84,7 +84,7 @@ function WyslijMailKontakt(?string $email, ?string $temat, ?string $tresc): void
         $mail->Port      = 1025;
         $mail->SMTPAuth  = false;
         $mail->SMTPDebug = 0;
-        $mail->Timeout   = 10;
+        $mail->Timeout   = 10; 
 
         $mail->setFrom(EMAIL_OD);
         $mail->addAddress(EMAIL_DO);
@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['idp'] ?? '') === 'kontakt')
     if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
         http_response_code(403);
         $kontakt['bledy'] = ['Nieprawidłowy lub brakujący token formularza.'];
-    } elseif ($czekaj > 0) {
+    }elseif ($czekaj > 0) {
         http_response_code(429);
         $kontakt['bledy'] = ["Zbyt wiele prób wysłania formularza. Spróbuj ponownie za chwilę"];
     }
