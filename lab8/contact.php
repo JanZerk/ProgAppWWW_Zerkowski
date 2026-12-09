@@ -1,10 +1,15 @@
 <?php
 require_once __DIR__ . '/cfg_mail.php';        
 require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/includes/sesja.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception;
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
 $kontakt = ['email' => '', 'temat' => '', 'tresc' => '', 'bledy' => []];
 
@@ -22,6 +27,8 @@ function PokazKontakt()
     }
     ?>
     <form id="formularz-kontakt" class="formularz-kontakt" method="post" action="index.php?idp=kontakt">
+        <input type="hidden" name="csrf_token" 
+        value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
         <div>
             <label for="input-email">Proszę podać E-mail:</label>
             <input type="email" id="input-email" name="email"
@@ -99,9 +106,21 @@ function WyslijMailKontakt(?string $email, ?string $temat, ?string $tresc): void
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['idp'] ?? '') === 'kontakt') {
-    $email = $_POST['email'] ?? null;
-    $temat = $_POST['temat'] ?? null;
-    $tresc = $_POST['tresc'] ?? null;
+    $token = $_POST['csrf_token'] ?? null;
+    $czekaj = 30 - (time() - ($_SESSION['limit']['kontakt'] ?? 0));
 
-    WyslijMailKontakt($email, $temat, $tresc);
+    if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+        http_response_code(403);
+        $kontakt['bledy'] = ['Nieprawidłowy lub brakujący token formularza.'];
+    } elseif ($czekaj > 0) {
+        http_response_code(429);
+        $kontakt['bledy'] = ["Zbyt wiele prób wysłania formularza. Spróbuj ponownie za chwilę"];
+    }
+    else{
+        $email = $_POST['email'] ?? null;
+        $temat = $_POST['temat'] ?? null;
+        $tresc = $_POST['tresc'] ?? null;
+        
+        WyslijMailKontakt($email, $temat, $tresc);
+    }
 }
