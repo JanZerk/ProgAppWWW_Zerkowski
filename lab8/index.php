@@ -1,6 +1,6 @@
 <?php
 
-require_once __DIR__ . "/cfg.php";
+require_once __DIR__ . "/cfg/cfg.php";
 require_once __DIR__ . "/showpage.php";
 require_once __DIR__ . "/contact.php";
 

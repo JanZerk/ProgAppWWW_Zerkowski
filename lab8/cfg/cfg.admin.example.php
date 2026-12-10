@@ -2,8 +2,7 @@
 $dsn = 'mysql:host=exampleHost;port=examplePort;dbname=exampleDataBase;charset=utf8mb4';
 $user = 'your admin user';
 $password= 'your admin password';
-const ADMIN_LOGIN = 'your admin user';
-const ADMIN_HASH = 'your admin hash' ; 
+
 
 
 try{

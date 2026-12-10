@@ -7,8 +7,22 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception;
 
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+function SprawdzCSRF($csrf)
+{
+    $token = $_SESSION["csrf_admin"] ?? null;
+    if (
+        !is_string($csrf) ||
+        !is_string($token) ||
+        !hash_equals($token, $csrf)
+    ) {
+        http_response_code(403);
+        echo "Błędny token uwierzytelniania";
+        exit();
+    }
+}
+
+if (empty($_SESSION['csrf_admin'])) {
+    $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
 }
 
 $kontakt = ['email' => '', 'temat' => '', 'tresc' => '', 'bledy' => []];
@@ -27,8 +41,8 @@ function PokazKontakt()
     }
     ?>
     <form id="formularz-kontakt" class="formularz-kontakt" method="post" action="index.php?idp=kontakt">
-        <input type="hidden" name="csrf_token" 
-        value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="csrf_admin" 
+        value="<?= htmlspecialchars($_SESSION['csrf_admin'], ENT_QUOTES, 'UTF-8') ?>">
         <div>
             <label for="input-email">Proszę podać E-mail:</label>
             <input type="email" id="input-email" name="email"
@@ -106,10 +120,10 @@ function WyslijMailKontakt(?string $email, ?string $temat, ?string $tresc): void
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['idp'] ?? '') === 'kontakt') {
-    $token = $_POST['csrf_token'] ?? null;
+    $token = $_POST['csrf_admin'] ?? null;
     $czekaj = 30 - (time() - ($_SESSION['limit']['kontakt'] ?? 0));
 
-    if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+    if (!is_string($token) || !hash_equals($_SESSION['csrf_admin'], $token)) {
         http_response_code(403);
         $kontakt['bledy'] = ['Nieprawidłowy lub brakujący token formularza.'];
     }elseif ($czekaj > 0) {
@@ -123,4 +137,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['idp'] ?? '') === 'kontakt')
         
         WyslijMailKontakt($email, $temat, $tresc);
     }
+}
+function PrzypomnijHaslo($pdoAuth, $email){
+    $sth = $pdoAuth->prepare('SELECT id FROM admin_accounts WHERE email = :email LIMIT 1'
+    );
+    $sth->execute(['email' => $email]);
+    $id = $sth->fetch();
+    
+    if($id === false){
+        return;
+    }
+
+    $kod = bin2hex(random_bytes(32));
+    $sth = $pdoAuth->prepare('UPDATE admin_accounts SET reset_token_hash = :hash, reset_expires_at = UTC_TIMESTAMP() + INTERVAL 15 MINUTE
+         WHERE email = :email'
+    );
+    $sth->execute([
+        ':hash'  => hash('sha256', $kod),
+        ':email' => $email,
+    ]);
+
+     if ($sth->rowCount() == 0) {
+        return; 
+    }
+    
+    $link = ADRES_BAZOWY . 'reset_hasla.php?token=' . $kod;
+
+    $mail = new PHPMailer(true);
+
+    try {
+        $mail->CharSet   = 'UTF-8';
+        $mail->isSMTP();
+        $mail->Host      = '127.0.0.1';
+        $mail->Port      = 1025;
+        $mail->SMTPAuth  = false;
+        $mail->SMTPDebug = 0;
+        $mail->Timeout   = 10; 
+
+        $mail->setFrom(EMAIL_OD);
+        $mail->addAddress(EMAIL_DO);
+        $mail->addReplyTo($email);
+
+        $mail->Subject = 'Reset hasła do konta';
+        $mail->Body    = "Jednorazowy link do resetu hasła (ważny 15 minut):\n\n"
+                       . $link . "\n\n"
+                       . "Jeśli to nie Ty prosiłeś o reset, zignoruj tę wiadomość.";
+
+        $mail->send();
+    } catch (Exception $e) {
+        error_log('Mailer error: ' . $mail->ErrorInfo);
+
+    }
+
 }

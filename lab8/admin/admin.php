@@ -113,6 +113,7 @@ function FormularzLogowania(string $komunikat = "", string $login = ""): void
 
         <div class="admin-akcje">
             <button type="submit">Zaloguj się</button>
+            <a href="/lab8/reset_hasla.php">Nie pamiętam hasła</a>
         </div>
     </form>
     <?php
@@ -469,5 +470,7 @@ if (isset($_POST["login"], $_POST["haslo"])) {
     FormularzLogowania("Nieprawidłowy login lub hasło", $login);
     exit();
 }
+
+
 
 FormularzLogowania();
