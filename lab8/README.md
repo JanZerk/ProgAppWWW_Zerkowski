@@ -1,4 +1,4 @@
-# Laboratorium 7: PHP i panel administracyjny CMS
+# Laboratorium 8: Kontakt i reset hasła w CMS
 
 Wersja produktu: 1.7
 
@@ -8,7 +8,8 @@ Wersja produktu: 1.7
 2. Skopiuj folder projektu do katalogu `htdocs`, np. `C:\xampp\htdocs\lab6`.
 3. W panelu XAMPP uruchom moduł **Apache**.
 4. W panelu XAMPP uruchom moduł **MySQL**.
-5. Otwórz w przeglądarce `http://localhost/lab7/`.
+5. Otwórz w przeglądarce `http://localhost/lab8/`.
+6. Pobierz mailpit z oficjalnej strony i uruchom wpisując mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025 w terminalu.
 
 Jeśli Apache działa na innym porcie, dopisz go do adresu, np. `http://localhost:8080/lab7/`.
 
@@ -16,154 +17,71 @@ Jeśli Apache działa na innym porcie, dopisz go do adresu, np. `http://localhos
 
 1. Otwórz w przeglądarce `http://localhost/phpmyadmin`
 2. Utwórz bazę danych **moja_strona** za pomocą kodu w `sql\schema.sql`
-3. W bazie moja_strona utwórz tabele **page_list** za pomocą kodu w `sql\seed.sql.
-4. Utwórz lokalnego użytkownika z dostępem SELECT do page_list.
-5. Utwórz lokalnego admina z dostępem SELECT, UPDATE, INSERt i DELETE do page_list
-6. ADMIN_HASH wygeneruj wpisując do terminal php -r "echo password_hash('twoje_hasło', PASSWORD_DEFAULT);"
-7. Utwórz plik konfiguracyjny cfg.php i admin.cfg.php na podstawie schematu z cfg.example.php i admin.cfg.example.php, podstaw swoje dane.
-
-## Pseudokod obsługi zapisu
-
-```
-$akcja = POBIERZ akcja z url, jeżeli brak, ustaw na 'lista'
-
-JEŻELI brak csrf_admin w sesji LUB nie jest tekstem
-    $_SESSION['csrf_admin'] = losowy token (bin2hex(random_bytes(32)))
-
-JEŻELI metoda żądania = POST
-    $csrf = POBIERZ csrf_admin z $_POST, jeżeli brak, ustaw na null
-    $token = POBIERZ csrf_admin z sesji, jeżeli brak, ustaw na null
-    JEŻELI $csrf nie jest tekstem LUB $token nie jest tekstem LUB hash_equals($token, $csrf) = fałsz
-        Odpowiedź http 403
-        Podaj komunikat
-        ZAKOŃCZ PROGRAM
-
-JEŻELI w $_POST istnieje wyloguj
-    Usuń z sesji admin_zalogowany i csrf_admin
-    Zmień id sesji
-    Przekieruj na admin.php (http 303)
-    ZAKOŃCZ PROGRAM
+3. W bazie danych moja_strona utwórz tabele **page_list** za pomocą kodu w `sql\seed.sql.
+4. W bazie danych moja_strona utwórz tabele **admin_accounts** za pomocą kodu w `sql\08_admin.sql.
+4. Utwórz lokalnego użytkownika z dostępem SELECT do page_list (Do odczytu strony)
+5. Utwórz lokalnego użytkownika z dostępem SELECT, UPDATE, INSERt i DELETE do page_list (Do edycji danych na stronie)
+6. Utwórz lokalnego użytkowika z dostępem SELECT i UPDATE do admin_accounts (Do logowania i resetu hasła)
+7. ADMIN_HASH wygeneruj wpisując do terminal php -r "echo password_hash('twoje_hasło', PASSWORD_DEFAULT);"
+8. Utwórz plik konfiguracyjny cfg.php i admin.cfg.php i cfg_auth.php, schematy plików znajdują się na repo.
 
 
-SPRAWDŹ UPRAWNIENIA
+## 1. Formularz kontaktowy
 
-JEŻELI $_SESSION['admin_zalogowany'] = true
+**Przebieg**
 
-    JEŻELI $akcja = 'edytuj' ORAZ metoda żądania = POST
-        $id = POBIERZ id z $_POST, jeżeli brak, ustaw na null
-        JEŻELI $id nie jest dodatnią liczbą całkowitą
-            Odpowiedź http 400
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
+1. GET `index.php?idp=kontakt` pokazuje formularz z ukrytym polem `csrf_admin`.
+2. POST sprawdza kolejno: CSRF, poprawność danych, limit czasu (30 s w sesji).
+3. PHPMailer wysyła jedną wiadomość (UTF-8): `From` z konfiguracji, `To` właściciel, `Reply-To` nadawca.
+4. Po sukcesie **303** i GET, więc odświeżenie nie wysyła wiadomości ponownie.
 
-        $tytul = POBIERZ tytul z $_POST, jeżeli brak, ustaw na '' i usuń białe znaki
-        JEŻELI długość $tytul < 1 LUB długość $tytul > 255
-            Odpowiedź http 400
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
-
-        $tresc = POBIERZ tresc z $_POST, jeżeli brak, ustaw na ''
-        $status = JEŻELI publikacja istnieje w $_POST, to 1, w przeciwnym razie 0
-
-        JEŻELI $id = 1 ORAZ $status = 0
-            Odpowiedź http 409
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
-
-        $zapisz = zapytanie sql UPDATE page_list ustaw page_title = :tytul, page_content = :tresc, status = :status gdzie id = :id (placeholdery, bez aliasu)
-        Wykonaj $zapisz z wartościami $tytul, $tresc, $status, $id
-
-        Przekieruj na admin.php (http 303)
-        ZAKOŃCZ PROGRAM
+| Sytuacja | Kod |
+|---|---|
+| Błędny e-mail lub puste pole | 400 |
+| Brak lub zły CSRF | 403 |
+| Zbyt szybka ponowna wysyłka | 429 |
+| Poczta niedostępna (szczegóły tylko w `error_log`) | 503 |
 
 
-    JEŻELI $akcja = 'nowa' ORAZ metoda żądania = POST
-        $alias = POBIERZ alias z $_POST, jeżeli brak, ustaw na '' i usuń białe znaki
-        JEŻELI długość $alias < 1 LUB długość $alias > 20
-            Odpowiedź http 400
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
+## 2. Reset hasła
+**Krok 1: prośba o link**
 
-        $tytul = POBIERZ tytul z $_POST, jeżeli brak, ustaw na '' i usuń białe znaki
-        JEŻELI długość $tytul < 1 LUB długość $tytul > 255
-            Odpowiedź http 400
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
+1. Link „Nie pamiętam hasła” prowadzi do `reset_hasla.php`.
+2. POST: CSRF, poprawność adresu, limit 30 s.
+3. `PrzypomnijHaslo()` losuje kod `bin2hex(random_bytes(32))`, zapisuje **tylko jego SHA-256** oraz ważność `UTC_TIMESTAMP() + INTERVAL 15 MINUTE`. Nowa prośba nadpisuje poprzedni kod.
+4. Link `ADRES_BAZOWY/reset_hasla.php?token=KOD` trafia wyłącznie na adres zapisany przy koncie.
+5. Zawsze **303** i ten sam tekst: „Jeśli adres należy do konta, sprawdź skrzynkę”. Odpowiedź nie zdradza, czy konto istnieje.
 
-        $tresc = POBIERZ tresc z $_POST, jeżeli brak, ustaw na ''
-        JEŻELI $tresc nie jest tekstem
-            Odpowiedź http 400
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
-        $tresc = oczyść $tresc przez HTML Purifier
-        JEŻELI $tresc jest pusta LUB rozmiar $tresc > 60000 bajtów
-            Odpowiedź http 400
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
+**Krok 2: otwarcie linku**
 
-        $status = JEŻELI publikacja istnieje w $_POST, to 1, w przeciwnym razie 0
+GET z kodem tylko sprawdza jego ważność (nie zużywa go) i pokazuje dwa pola hasła. Kod trafia do ukrytego pola `token`. Nagłówki: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`.
 
-        $sprawdzAlias = zapytanie sql o 1 z page_list gdzie alias = :alias(placeholder)
-        JEŻELI alias już istnieje
-            Odpowiedź http 409
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
+**Krok 3: nowe hasło**
 
-        $zapisz = zapytanie sql INSERT do page_list (alias, page_title, page_content, status) wartości (:alias, :tytul, :tresc, :status)
-        Wykonaj $zapisz z wartościami $alias, $tytul, $tresc, $status
+POST (bez parametrów w URL) wykonuje jeden `UPDATE`: zapisuje `password_hash()`, zeruje pola resetu, zwiększa `session_version` o 1. W `WHERE` wymaga zgodnego skrótu kodu i `reset_expires_at > UTC_TIMESTAMP()`. Sukces to dokładnie jeden zmieniony wiersz, potem czyszczenie danych logowania w sesji i **303** do logowania.
 
-        Przekieruj na admin.php (http 303)
-        ZAKOŃCZ PROGRAM
+**Błędy**
+
+| Sytuacja | Kod |
+|---|---|
+| Brak lub zły CSRF | 403 |
+| Zbyt szybka kolejna prośba | 429 |
+| Nieznany adres lub błąd poczty (tylko log) | 303, jak przy sukcesie |
+| Kod błędny, zużyty, zastąpiony lub wygasły | 400 |
+| Hasła różne lub za krótkie (min. 12 znaków) | formularz z komunikatem, kod nadal ważny |
 
 
-    JEŻELI $akcja = 'usun' ORAZ metoda żądania = POST ORAZ istnieje potwierdz
-        $id = POBIERZ id z $_POST, jeżeli brak, ustaw na null
-        JEŻELI $id nie jest dodatnią liczbą całkowitą
-            Odpowiedź http 400
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
-        JEŻELI $id = 1
-            Odpowiedź http 409
-            Podaj komunikat
-            ZAKOŃCZ PROGRAM
-
-        $usun = zapytanie sql DELETE z page_list gdzie id = :id(placeholder)
-        Wykonaj $usun z wartością $id
-
-        Przekieruj na admin.php (http 303)
-        ZAKOŃCZ PROGRAM
-
-    Pokaż widok zależny od $akcja (lista, edytuj, nowa, usun)
-    ZAKOŃCZ PROGRAM
 
 
-JEŻELI w $_POST istnieją login i haslo
-    JEŻELI login lub haslo nie jest tekstem
-        Pokaż formularz logowania z komunikatem
-        ZAKOŃCZ PROGRAM
-    JEŻELI login = ADMIN_LOGIN ORAZ password_verify(haslo, ADMIN_HASH)
-        Zmień id sesji
-        $_SESSION['admin_zalogowany'] = true
-        $_SESSION['csrf_admin'] = nowy losowy token
-        Przekieruj na admin.php
-        ZAKOŃCZ PROGRAM
-    Pokaż formularz logowania z komunikatem
-    ZAKOŃCZ PROGRAM
 
-Pokaż formularz logowania
-```
-
-Uprawnienia serwer sprawdza w bloku SPRAWDŹ UPRAWNIENIA, po tokenie CSRF i przed jakimkolwiek zapisem.
 
 ## Wyniki prób
 
 | Próba | Kroki | Oczekiwany wynik | Rzeczywisty wynik |
 |---|---|---|---|
-| Dostęp do panelu | Otwórz `admin.php` bez logowania, a następnie wyślij bezpośrednio POST dodania, edycji i usunięcia | Bez logowania widać formularz, a nie listę ani edytor. Bezpośredni POST dodania, edycji i usunięcia daje 403, baza pozostaje bez zmian. | Bez logowania widać formularz logowania, a nie listę ani edytor. Bezpośredni POST dodania, edycji i usunięcia daje 403, baza pozostaje bez zmian. |
-| Logowanie i sesja | Zaloguj się błędnym hasłem, następnie poprawnym (porównaj id sesji), wyloguj się i spróbuj zapisu | Błędne hasło ponownie pokazuje formularz i nie ustawia flagi. Poprawne logowanie zmienia id sesji i otwiera panel. Po wylogowaniu zapis jest zablokowany, a wcześniejszy wybór w katalogu pozostaje. | Błędne hasło ponownie pokazuje formularz i nie ustawia flagi. Poprawne logowanie zmienia id sesji i otwiera panel. Po wylogowaniu zapis jest zablokowany, a wcześniejszy wybór w katalogu pozostaje. |
-| Dodanie i publikacja | Dodaj szkic, opublikuj go, sprawdź menu i adres publiczny, spróbuj dodać powtórzony alias | Dodaj szkic, potem go opublikuj. Zmieniają się menu i dostępność adresu publicznego. Powtórzony alias daje 409 bez utworzenia rekordu. | Szkic zostaje dodany, a po publikacji zmieniają się menu i dostępność adresu publicznego. Powtórzony alias daje 409 bez utworzenia rekordu. |
-| Edycja i odświeżenie | Zmień tytuł i treść, zapisz, odśwież stronę, zapisz bez zmian | Zmień tytuł i treść. Id i alias pozostają te same. Widać POST 303, potem GET 200; odświeżenie nie ponawia operacji. Zapis niezmienionych pól też kończy się sukcesem. | Tytuł i treść się zmieniają, id i alias pozostają te same. Widać POST 303, potem GET 200; odświeżenie nie ponawia operacji. Zapis niezmienionych pól też kończy się sukcesem. |
-| Usuwanie i strona główna | Otwórz ekran usuwania przez GET, anuluj, potwierdź usunięcie rekordu, spróbuj usunąć i wyłączyć `glowna` | GET i anulowanie nie usuwają. Potwierdzony POST usuwa tylko wskazany rekord. Usunięcie lub wyłączenie głównej daje 409. Inne strony działają. | GET i anulowanie nie usuwają. Potwierdzony POST usuwa tylko wskazany rekord. Usunięcie lub wyłączenie głównej daje 409. Inne strony działają. |
-| Walidacja i token CSRF | Wyślij pusty tytuł, id równe 0, tablicę zamiast id, niepoprawny alias, nieistniejące id, brak tokenu i zmieniony token | Pusty tytuł, id równe 0, tablica zamiast id i niepoprawny alias: 400. Nieistniejące dodatnie id: 404. Brak lub zmiana tokenu: 403. Dane nie zmieniają się. | Pusty tytuł, id równe 0, tablica zamiast id i niepoprawny alias dają 400. Nieistniejące dodatnie id daje 404. Brak lub zmiana tokenu daje 403. Dane nie zmieniają się. |
-| Treść HTML i stare funkcje | Wstaw skrypt, zdarzenie `onclick` i zamknięcie textarea, sprawdź panel i sklep, a potem polskie znaki, filmy, AJAX i katalog z sesją | Próba wstawienia skryptu, zdarzenia onclick i zamknięcia textarea nie uruchamia kodu w panelu ani sklepie. Zachowane są polskie znaki, trzy filmy, AJAX i katalog z sesją. | Skrypt, zdarzenie onclick i zamknięcie textarea nie uruchamiają kodu w panelu ani sklepie. Polskie znaki, trzy filmy, AJAX i katalog z sesją działają jak wcześniej. |
-| Awaria połączenia panelu | Ustaw błędny port w `cfg_admin.php`, otwórz panel, sprawdź publiczny odczyt, przywróć port | Błędny port w `cfg_admin.php` daje 500 bez szczegółów technicznych. Publiczny odczyt przez `cfg.php` nadal działa. Przywróć port po próbie. | Błędny port w `cfg_admin.php` daje 500 bez szczegółów technicznych. Publiczny odczyt przez `cfg.php` nadal działa. Po próbie port został przywrócony. |
+| Kontakt i odświeżenie | Wyślij wiadomość z polskimi znakami, sprawdź Mailpit, odśwież stronę po wysłaniu | Jest jeden e-mail z poprawnymi From, To i Reply-To. Po POST 303 następuje GET; odświeżenie nie wysyła drugi raz. | Jest jeden e-mail z poprawnymi From, To i Reply-To. Po POST 303 następuje GET; odświeżenie nie wysyła drugi raz. |
+| Błędy i awaria poczty | Wyślij błędny e-mail i puste pole, wyślij bez CSRF, wyślij ponownie zbyt szybko, wyłącz Mailpit i wyślij po upływie limitu | Błędny e-mail lub puste pole: 400. Brak CSRF: 403. Zbyt szybka ponowna wysyłka: 429. Przy wyłączonym Mailpit, po upływie limitu, kontakt daje 503. | Błędny e-mail lub puste pole dają 400. Brak CSRF daje 403. Zbyt szybka ponowna wysyłka daje 429. Przy wyłączonym Mailpit, po upływie limitu, kontakt daje 503. |
+| Prośba o link | Poproś o reset dla znanego i nieznanego adresu, sprawdź Mailpit, treść wiadomości i bazę | Znany i nieznany adres dają ten sam komunikat i kod odpowiedzi. Mailpit odbiera link tylko dla istniejącego konta. W bazie jest skrót kodu; w wiadomości nie ma hasła. | Znany i nieznany adres dają ten sam komunikat i kod odpowiedzi. Mailpit odbiera link tylko dla istniejącego konta. W bazie jest skrót kodu; w wiadomości nie ma hasła. |
+| Zmiana hasła i sesja | Otwórz link dwa razy przez GET, ustaw nowe hasło, spróbuj zalogować się starym i nowym hasłem, sprawdź sesję sprzed resetu | Dwa wejścia przez GET nie zużywają linku. Po zmianie stare hasło jest odrzucane, a nowe pozwala się zalogować. Sesja sprzed resetu traci dostęp do CMS, ale zachowuje wybór produktu. | Dwa wejścia przez GET nie zużywają linku. Po zmianie stare hasło jest odrzucane, a nowe pozwala się zalogować. Sesja sprzed resetu traci dostęp do CMS, ale zachowuje wybór produktu. |
+| Ważność linku | Użyj linku ponownie po zmianie hasła, poproś o drugi link i użyj pierwszego, ustaw lokalnie termin ważności na czas przeszły i użyj linku | Użyty i zastąpiony link dają 400. Próba z wygasłym linkiem też daje 400 i nie zmienia hasła. | Użyty i zastąpiony link dają 400. Próba z wygasłym linkiem też daje 400 i nie zmienia hasła. |
+| Funkcje z poprzednich zajęć | Zapisz podstronę w panelu, sprawdź ukrycie szkicu, katalog, filmy i AJAX, przywróć ustawienia i dane testowe | Panel nadal zapisuje podstrony, szkic jest ukryty, a katalog, filmy i AJAX działają. Ustawienia i dane testowe zostają przywrócone po próbach. | Panel nadal zapisuje podstrony, szkic jest ukryty, a katalog, filmy i AJAX działają. Ustawienia i dane testowe zostały przywrócone po próbach. |
