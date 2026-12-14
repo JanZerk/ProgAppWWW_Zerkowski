@@ -168,5 +168,5 @@ if (isset($_POST["token"])) {
                value="<?= htmlspecialchars($email, ENT_QUOTES, "UTF-8") ?>">
         <button type="submit">Wyślij</button>
     </form>
-    <a href="admin/admin.php">Wróć do logowania</a>
+    <a href=<?= ADRES_BAZOWY . "admin/admin.php" ?>>Wróć do logowania</a>
 <?php endif; ?>

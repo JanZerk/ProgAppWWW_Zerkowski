@@ -113,7 +113,7 @@ function FormularzLogowania(string $komunikat = "", string $login = ""): void
 
         <div class="admin-akcje">
             <button type="submit">Zaloguj się</button>
-            <a href="/lab8/reset_hasla.php">Nie pamiętam hasła</a>
+            <a href= '../reset_hasla.php'>Nie pamiętam hasła</a>
         </div>
     </form>
     <?php

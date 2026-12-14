@@ -9,6 +9,7 @@ Wersja produktu: 1.7
 3. W panelu XAMPP uruchom moduł **Apache**.
 4. W panelu XAMPP uruchom moduł **MySQL**.
 5. Otwórz w przeglądarce `http://localhost/lab8/`.
+6. Pobierz Composera z oficjalnej strony i zainstaluj wpisując `composer install` w terminalu bedąc w katalogu projektu.
 6. Pobierz mailpit z oficjalnej strony i uruchom wpisując mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025 w terminalu.
 
 Jeśli Apache działa na innym porcie, dopisz go do adresu, np. `http://localhost:8080/lab7/`.
@@ -26,62 +27,15 @@ Jeśli Apache działa na innym porcie, dopisz go do adresu, np. `http://localhos
 8. Utwórz plik konfiguracyjny cfg.php i admin.cfg.php i cfg_auth.php, schematy plików znajdują się na repo.
 
 
-## 1. Formularz kontaktowy
-
-**Przebieg**
-
-1. GET `index.php?idp=kontakt` pokazuje formularz z ukrytym polem `csrf_admin`.
-2. POST sprawdza kolejno: CSRF, poprawność danych, limit czasu (30 s w sesji).
-3. PHPMailer wysyła jedną wiadomość (UTF-8): `From` z konfiguracji, `To` właściciel, `Reply-To` nadawca.
-4. Po sukcesie **303** i GET, więc odświeżenie nie wysyła wiadomości ponownie.
-
-| Sytuacja | Kod |
-|---|---|
-| Błędny e-mail lub puste pole | 400 |
-| Brak lub zły CSRF | 403 |
-| Zbyt szybka ponowna wysyłka | 429 |
-| Poczta niedostępna (szczegóły tylko w `error_log`) | 503 |
 
 
-## 2. Reset hasła
-**Krok 1: prośba o link**
-
-1. Link „Nie pamiętam hasła” prowadzi do `reset_hasla.php`.
-2. POST: CSRF, poprawność adresu, limit 30 s.
-3. `PrzypomnijHaslo()` losuje kod `bin2hex(random_bytes(32))`, zapisuje **tylko jego SHA-256** oraz ważność `UTC_TIMESTAMP() + INTERVAL 15 MINUTE`. Nowa prośba nadpisuje poprzedni kod.
-4. Link `ADRES_BAZOWY/reset_hasla.php?token=KOD` trafia wyłącznie na adres zapisany przy koncie.
-5. Zawsze **303** i ten sam tekst: „Jeśli adres należy do konta, sprawdź skrzynkę”. Odpowiedź nie zdradza, czy konto istnieje.
-
-**Krok 2: otwarcie linku**
-
-GET z kodem tylko sprawdza jego ważność (nie zużywa go) i pokazuje dwa pola hasła. Kod trafia do ukrytego pola `token`. Nagłówki: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`.
-
-**Krok 3: nowe hasło**
-
-POST (bez parametrów w URL) wykonuje jeden `UPDATE`: zapisuje `password_hash()`, zeruje pola resetu, zwiększa `session_version` o 1. W `WHERE` wymaga zgodnego skrótu kodu i `reset_expires_at > UTC_TIMESTAMP()`. Sukces to dokładnie jeden zmieniony wiersz, potem czyszczenie danych logowania w sesji i **303** do logowania.
-
-**Błędy**
-
-| Sytuacja | Kod |
-|---|---|
-| Brak lub zły CSRF | 403 |
-| Zbyt szybka kolejna prośba | 429 |
-| Nieznany adres lub błąd poczty (tylko log) | 303, jak przy sukcesie |
-| Kod błędny, zużyty, zastąpiony lub wygasły | 400 |
-| Hasła różne lub za krótkie (min. 12 znaków) | formularz z komunikatem, kod nadal ważny |
-
-
-
-
-
-
-## Wyniki prób
+# Wyniki testów
 
 | Próba | Kroki | Oczekiwany wynik | Rzeczywisty wynik |
 |---|---|---|---|
-| Kontakt i odświeżenie | Wyślij wiadomość z polskimi znakami, sprawdź Mailpit, odśwież stronę po wysłaniu | Jest jeden e-mail z poprawnymi From, To i Reply-To. Po POST 303 następuje GET; odświeżenie nie wysyła drugi raz. | Jest jeden e-mail z poprawnymi From, To i Reply-To. Po POST 303 następuje GET; odświeżenie nie wysyła drugi raz. |
-| Błędy i awaria poczty | Wyślij błędny e-mail i puste pole, wyślij bez CSRF, wyślij ponownie zbyt szybko, wyłącz Mailpit i wyślij po upływie limitu | Błędny e-mail lub puste pole: 400. Brak CSRF: 403. Zbyt szybka ponowna wysyłka: 429. Przy wyłączonym Mailpit, po upływie limitu, kontakt daje 503. | Błędny e-mail lub puste pole dają 400. Brak CSRF daje 403. Zbyt szybka ponowna wysyłka daje 429. Przy wyłączonym Mailpit, po upływie limitu, kontakt daje 503. |
-| Prośba o link | Poproś o reset dla znanego i nieznanego adresu, sprawdź Mailpit, treść wiadomości i bazę | Znany i nieznany adres dają ten sam komunikat i kod odpowiedzi. Mailpit odbiera link tylko dla istniejącego konta. W bazie jest skrót kodu; w wiadomości nie ma hasła. | Znany i nieznany adres dają ten sam komunikat i kod odpowiedzi. Mailpit odbiera link tylko dla istniejącego konta. W bazie jest skrót kodu; w wiadomości nie ma hasła. |
-| Zmiana hasła i sesja | Otwórz link dwa razy przez GET, ustaw nowe hasło, spróbuj zalogować się starym i nowym hasłem, sprawdź sesję sprzed resetu | Dwa wejścia przez GET nie zużywają linku. Po zmianie stare hasło jest odrzucane, a nowe pozwala się zalogować. Sesja sprzed resetu traci dostęp do CMS, ale zachowuje wybór produktu. | Dwa wejścia przez GET nie zużywają linku. Po zmianie stare hasło jest odrzucane, a nowe pozwala się zalogować. Sesja sprzed resetu traci dostęp do CMS, ale zachowuje wybór produktu. |
-| Ważność linku | Użyj linku ponownie po zmianie hasła, poproś o drugi link i użyj pierwszego, ustaw lokalnie termin ważności na czas przeszły i użyj linku | Użyty i zastąpiony link dają 400. Próba z wygasłym linkiem też daje 400 i nie zmienia hasła. | Użyty i zastąpiony link dają 400. Próba z wygasłym linkiem też daje 400 i nie zmienia hasła. |
-| Funkcje z poprzednich zajęć | Zapisz podstronę w panelu, sprawdź ukrycie szkicu, katalog, filmy i AJAX, przywróć ustawienia i dane testowe | Panel nadal zapisuje podstrony, szkic jest ukryty, a katalog, filmy i AJAX działają. Ustawienia i dane testowe zostają przywrócone po próbach. | Panel nadal zapisuje podstrony, szkic jest ukryty, a katalog, filmy i AJAX działają. Ustawienia i dane testowe zostały przywrócone po próbach. |
+| Widoki i katalog | Otwórz stronę główną i podstronę Filmy, sprawdź style i żądanie AJAX do `status.php`, wejdź pod nieznany alias, w katalogu przefiltruj produkty i odśwież stronę | Strona główna, Filmy, style i AJAX do `status.php` działają. Nieznany alias daje 404. Katalog filtruje produkty i zapamiętuje wybór. | Strona główna, Filmy, style i AJAX do `status.php` działają. Nieznany alias dał 404. Katalog filtruje produkty i zapamiętuje wybór. |
+| Edycja i dostęp do CMS | Zapisz treść jako szkic, sprawdź menu, opublikuj stronę i ponownie sprawdź menu, wyloguj się i otwórz ten sam adres edycji | Zapisz treść szkicu. Strona pojawia się w menu dopiero po publikacji. Po wylogowaniu ten sam adres edycji nie pokazuje formularza. | Treść szkicu została zapisana. Strona pojawiła się w menu dopiero po publikacji. Po wylogowaniu ten sam adres edycji nie pokazał formularza. |
+| Kontakt i poczta | Wyślij poprawne zgłoszenie, sprawdź kod odpowiedzi i Mailpit, odśwież stronę, wyłącz Mailpit i wyślij zgłoszenie po upływie limitu, następnie włącz pocztę | Poprawne zgłoszenie daje 303 i jedną wiadomość w Mailpit. Odświeżenie nie ponawia wysyłki. Przy wyłączonym Mailpit po upływie limitu widzisz 503. Włącz pocztę po próbie. | Poprawne zgłoszenie dało 303 i jedną wiadomość w Mailpit. Odświeżenie nie ponowiło wysyłki. Przy wyłączonym Mailpit po upływie limitu pojawił się 503. Poczta została włączona po próbie. |
+| Reset hasła i sesja | W pierwszym profilu przeglądarki zaloguj się i zapisz wybór w katalogu, w drugim zresetuj hasło, użyj linku ponownie, zaloguj się nowym hasłem, odśwież pierwszy profil | Zaloguj się i zapisz wybór w katalogu w pierwszym profilu przeglądarki. W drugim zresetuj hasło. Użyty link daje 400, nowe hasło działa. W pierwszym profilu po odświeżeniu dostęp do panelu znika, wybór zostaje. | Z uwagi na błędne przypisanie linków niektóre czynności prowadziły do plików katalogu lab8, ścieżki zostały poprawione. Użyty link dał 400, nowe hasło działa. W pierwszym profilu po odświeżeniu dostęp do panelu zniknął, a wybór w katalogu został zachowany. |
+| Błąd danych przy edycji | W zalogowanym panelu otwórz własny adres edycji z `id` równym 0, sprawdź kod odpowiedzi i zawartość bazy | W zalogowanym panelu otwórz własny adres edycji z `id` równym 0. Serwer odrzuca ten identyfikator kodem 400. Treści w bazie pozostają bez zmian. | Serwer odrzucił identyfikator `id` równy 0 kodem 400. Treści w bazie pozostały bez zmian. |
+| Start z czystej kopii | W nowej kopii z Git wykonaj `composer install`, odtwórz bazę, konto, konfigurację i pocztę według README, sprawdź sklep, panel i wysyłkę | W nowej kopii z Git wykonaj `composer install`. Odtwórz bazę, konto, konfigurację i pocztę według README. Sklep, panel i wysyłka działają z tej kopii. | W README brakowało instrukcji zainstalowania composera, została dodana. Po `composer install` i odtworzeniu bazy, konta, konfiguracji i poczty według README sklep, panel i wysyłka działają z nowej kopii. |
