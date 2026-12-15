@@ -67,7 +67,7 @@ if($strona === null || $pdo === null){
         }
          ?>
     </main>
-    <footer><?php echo "Identyfikator projektu: " . $projectId . " v1.7" ?></footer>
+    <footer><?php echo "Identyfikator projektu: " . $projectId . " v1.8" ?></footer>
     
 </body>
 

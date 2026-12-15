@@ -32,6 +32,33 @@ function SprawdzID($id)
     }
 }
 
+/**
+* Ta funkcja przyjmuje zapytanie pdo z pliku cfg_auth.php
+* 
+* Istniała ona wcześniej jako blok kodu przed blokiem zalogowanego, ale nie była wywoływana przed każdym zapisem, 
+* tylko jednorazowo przed sprawdzeniem czy użytkownik jest zalogowany. Teraz jest wywoływana przed pokazaniem widoku i
+* każdym zapisem.
+* 
+* Wykonuje ona zapytanie do tabeli admin_acounts w celu zweryfikowania czy 
+* wersja sesji w przęglądarce jest zgodna z tą w tabeli.  
+*/
+
+function weryfikujSesjeZalogowanego($pdoAuth)
+{
+    $sth = $pdoAuth->prepare(
+        'SELECT session_version FROM admin_accounts WHERE id = :id'
+    );
+    $sth->execute([':id' => $_SESSION['admin_id'] ?? 0]);
+    $wersja = $sth->fetchColumn();
+
+    if ($wersja === false || $wersja !== ($_SESSION['session_version'] ?? 0)) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        header('Location: admin.php', true, 303);
+        exit();
+    }
+}
+
 function OczyscHtml(string $html): string
 {
     $purifier = null;
@@ -302,8 +329,9 @@ if (($_SESSION["admin_zalogowany"] ?? false) === true) {
 
 /* --- Zalogowany --- */
 if (($_SESSION["admin_zalogowany"] ?? false) === true) {
-
+    weryfikujSesjeZalogowanego($pdoAuth);
     if ($akcja === "edytuj" && $_SERVER["REQUEST_METHOD"] === "POST") {
+        weryfikujSesjeZalogowanego($pdoAuth);
         SprawdzID($_POST["id"] ?? null);
         $id = (int) $_POST["id"];
         $tytul = trim((string) ($_POST["tytul"] ?? ""));
@@ -337,6 +365,7 @@ if (($_SESSION["admin_zalogowany"] ?? false) === true) {
     }
 
     if ($akcja == "nowa" && $_SERVER["REQUEST_METHOD"] === "POST") {
+        weryfikujSesjeZalogowanego($pdoAuth);
         $alias = trim((string) ($_POST["alias"] ?? ""));
         if (mb_strlen($alias) < 1 || mb_strlen($alias) > 20) {
             http_response_code(400);
@@ -390,11 +419,8 @@ if (($_SESSION["admin_zalogowany"] ?? false) === true) {
         header("Location: admin.php", true, 303);
         exit();
     }
-    if (
-        $akcja === "usun" &&
-        $_SERVER["REQUEST_METHOD"] === "POST" &&
-        isset($_POST["potwierdz"])
-    ) {
+    if ($akcja === "usun" && $_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["potwierdz"])) {
+        weryfikujSesjeZalogowanego($pdoAuth);
         SprawdzID($_POST["id"] ?? null);
         $id = (int) $_POST["id"];
         if ($id == 1) {

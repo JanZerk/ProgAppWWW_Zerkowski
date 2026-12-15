@@ -6,6 +6,13 @@ if($alias == ''){
     $alias = 'glowna';
 }
 
+/**
+ * Ta funkcja służy do wyświetlania podstron
+ * Przyjmuje zapytania pdo do tabeli page_list i alias strony
+ * Pobiera html z page_content i go wykonuje
+ * W przypadku błędu wyświetla odpowiedni komunikat i kod błędu.
+ */
+
 function PokazPodstrone($pdo, $alias)
 {
     try{

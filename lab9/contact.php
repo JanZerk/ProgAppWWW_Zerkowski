@@ -21,6 +21,38 @@ function SprawdzCSRF($csrf)
     }
 }
 
+
+/**
+* Ta funckja przyjmuje dane z formularza, przycina je i weryfikuje
+* W przypadku nieudanej weryfikacji zbiera błędy do tablicy $bledy w celu wypisania ich później na stronie formularz
+* W przeciwnym wypadku po prostu zwraca dane.
+*/
+
+function WeryfikujDaneFormularza($email, $temat, $tresc){
+
+    $email = trim($email ?? '');
+    $temat = trim($temat ?? '');
+    $tresc = trim($tresc ?? '');
+
+    $bledy = [];
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $bledy[] = 'Podano błędny adres e-mail.';
+    }
+    if (mb_strlen($temat) < 3 || mb_strlen($temat) > 120) {
+        $bledy[] = 'Temat musi mieć od 3 do 120 znaków.';
+    }
+    if (mb_strlen($tresc) < 10 || mb_strlen($tresc) > 2000) {
+        $bledy[] = 'Treść musi mieć od 10 do 2000 znaków.';
+    }
+
+    if ($bledy) {
+        return ['bledy' => $bledy];
+    }
+
+    return ['dane' => ['email' => $email, 'temat' => $temat, 'tresc' => $tresc]];
+}
+
 if (empty($_SESSION['csrf_admin'])) {
     $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
 }
@@ -65,30 +97,30 @@ function PokazKontakt()
     <?php
 }
 
-function WyslijMailKontakt(?string $email, ?string $temat, ?string $tresc): void
+/**
+ * Ta funkcja przyjmuje dane z formularz kontakowego w celu wysyłki maila
+ * Najpierw weryfikuje ja korzystając z wyżyj zdefiniowanej funckji weryfikujDaneFormularza
+ * Jak weryfikacja się nie powiedzie zapisuje zwrócone w błedy w celu wypisania i przerywa działanie funckji
+ * W przeciwnym wypadku wysyła maila korzystając z danych przekazanych w formularzu.
+ */
+
+function WyslijMailKontakt($email, $temat, $tresc)
 {
     global $kontakt;
 
-    $kontakt['email'] = $email ?? '';
-    $kontakt['temat'] = $temat ?? '';
-    $kontakt['tresc'] = $tresc ?? '';
+    $wynik = weryfikujDaneFormularza($email, $temat, $tresc);
 
-    $bledy = [];
-    if ($email === null || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $bledy[] = 'Podano błędny adres e-mail.';
-    }
-    if ($temat === null || mb_strlen($temat) < 3 || mb_strlen($temat) > 120) {
-        $bledy[] = 'Temat musi mieć od 3 do 120 znaków.';
-    }
-    if ($tresc === null || mb_strlen($tresc) < 10 || mb_strlen($tresc) > 2000) {
-        $bledy[] = 'Treść musi mieć od 10 do 2000 znaków.';
-    }
-
-    if ($bledy) {
+    if (isset($wynik['bledy'])) {
         http_response_code(400);
-        $kontakt['bledy'] = $bledy;
+        $kontakt['bledy'] = $wynik['bledy'];
         return;
     }
+
+    $dane = $wynik['dane'];
+    
+    $kontakt['email'] = $dane['email'];
+    $kontakt['temat'] = $dane['temat'];
+    $kontakt['tresc'] = $dane['tresc'];
 
     $mail = new PHPMailer(true);
     try {
@@ -138,6 +170,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['idp'] ?? '') === 'kontakt')
         WyslijMailKontakt($email, $temat, $tresc);
     }
 }
+
+/**
+ * Ta funkcja słuzy do wysłania maila z linkiem do resetu hasła.
+ * Przyjmuje mail podany w formularzu i zapytanie pdo z cfg_auth.php
+ * Wykonuje zapytanie pdo do tabeli admin_acounts szukając podanego maila, jak nie znajdzie to nic nie zwraca
+ * Jak znajdzie to przygotowuje losowy kod który, którego skrót sha-256 zapisuje w tabeli
+ * W tabeli zapisujemy również czas wygenerowania kodu by link z kodem przestał być ważny po 15 minutach
+ * Po tym wszystkim wysyłamy link do reset_hasla.php który jest generowany na podstawie kodu.
+*/
 function PrzypomnijHaslo($pdoAuth, $email){
     $sth = $pdoAuth->prepare('SELECT id FROM admin_accounts WHERE email = :email LIMIT 1'
     );

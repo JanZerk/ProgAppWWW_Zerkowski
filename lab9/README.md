@@ -1,6 +1,6 @@
 # Laboratorium 8: Kontakt i reset hasła w CMS
 
-Wersja produktu: 1.7
+Wersja produktu: 1.8
 
 ## Uruchomienie projektu
 
