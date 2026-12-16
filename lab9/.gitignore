@@ -5,3 +5,5 @@ html/
 vendor/
 cfg/cfg.php
 cfg/cfg_auth.php
+cfg/cfg_mail.php
+
