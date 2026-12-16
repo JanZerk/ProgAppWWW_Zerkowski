@@ -140,8 +140,9 @@ function WyslijMailKontakt($email, $temat, $tresc)
         $mail->Body    = "Temat: $temat\nOd: $email\n\n$tresc";
 
         $mail->send();
+        $_SESSION['limit']['kontakt'] = time();
     } catch (Exception $e) {
-        error_log('Mailer error: ' . $mail->ErrorInfo);
+        error_log('Mailer error: ' . $mail->ErrorInfo . "\n", 3, __DIR__ . 'logs/error.log');
         http_response_code(503);
         $kontakt['bledy'] = ['Usługa chwilowo niedostępna. Spróbuj ponownie później.'];
         return;
@@ -226,7 +227,7 @@ function PrzypomnijHaslo($pdoAuth, $email){
 
         $mail->send();
     } catch (Exception $e) {
-        error_log('Mailer error: ' . $mail->ErrorInfo);
+        error_log('Mailer error: ' . $mail->ErrorInfo . "\n", 3, __DIR__ . 'logs/error.log');;
 
     }
 
