@@ -89,3 +89,53 @@ Poprzedza je prośba o link: formularz `POST reset_hasla.php` z polami `csrf_adm
 | **Operacja na bazie** | Jeden `UPDATE admin_accounts SET password_hash, reset_token_hash = NULL, reset_expires_at = NULL, session_version = session_version + 1 WHERE id = :id AND reset_token_hash = :hash AND reset_expires_at > UTC_TIMESTAMP()` (`prepare()` + `execute()`, hasło przez `password_hash()`) |
 | **Sukces** | `rowCount() === 1`: usunięcie `admin_zalogowany` z sesji, nowy token CSRF, `session_regenerate_id(true)` i przekierowanie **303** do `admin/admin.php`. Kod jest zużyty, a inne sesje unieważnione przez `session_version` |
 | **Błąd** | Nieprawidłowy token CSRF: **403** „Błędny token uwierzytelniania”<br>Kod błędny, wygasły lub zużyty (GET, POST albo `rowCount() !== 1`): **400** „Link jest nieprawidłowy lub wygasł.”<br>Pola hasła nie są tekstem: **400** „Nieprawidłowe dane.”<br>Hasła różne, za krótkie lub za długie: ponowne wyświetlenie formularza z komunikatem (kod odpowiedzi 200) |
+
+### 1. Pobranie strony po aliasie
+
+```sql
+SELECT id, page_title, page_content
+FROM page_list
+WHERE alias = :alias AND status = 1
+LIMIT 1
+```
+
+- **Ile wierszy:** najwyżej 1. Zero, gdy alias nie istnieje albo strona nie jest opublikowana (`status = 1`), a wtedy odpowiedzią jest 404.
+- **Co to zapewnia:** warunek `alias = :alias` to porównanie przez równość, a kolumna `alias` ma `[klucz unikalny]`, więc pasuje najwyżej jeden wiersz. `LIMIT 1` dodatkowo ogranicza wynik po stronie zapytania. Filtr `status = 1` ukrywa wersje nieopublikowane.
+
+### 2. Lista stron w menu
+
+```sql
+SELECT alias, page_title
+FROM page_list
+WHERE status = 1
+ORDER BY id
+```
+
+- **Ile wierszy:** wszystkie opublikowane strony (`status = 1`), bez `LIMIT`. Liczba wierszy zależy od liczby opublikowanych podstron, a wynik trafia do tablicy `alias => page_title` (`PDO::FETCH_KEY_PAIR`).
+- **Co to zapewnia:** warunek `status = 1` pomija strony nieopublikowane, więc menu nie zawiera linków do stron, które zwracają 404. `ORDER BY id` daje stałą kolejność pozycji w menu, zgodną z kolejnością dodawania stron. Zapytanie nie ma parametrów od użytkownika, więc nie ma ryzyka SQL Injection. Wybór dwóch kolumn zamiast `SELECT *` ogranicza przesyłane dane.
+### 3. Zapis podstrony po `id`
+
+```sql
+UPDATE page_list
+SET page_title = :tytul, page_content = :tresc, status = :status
+WHERE id = :id
+```
+
+- **Ile wierszy:** najwyżej 1 zmieniony. Dla nieistniejącego `id` zero, bez błędu.
+- **Co to zapewnia:** `WHERE id = :id` to porównanie przez równość z kluczem głównym, więc dotyczy jednego rekordu. Bez `WHERE` zmieniłoby się wszystko, dlatego warunek jest tu kluczowy. Dodatkowo kod blokuje wyłączenie strony głównej (`id = 1`).
+
+### Wykonanie Explain dla zapytania
+
+```sql
+EXPLAIN SELECT id, page_title, page_content
+FROM page_list
+WHERE alias = 'filmy' AND status = 1
+```
+
+| id | select_type | table | type | possible_keys | key | key_len | ref | rows | Extra |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | SIMPLE | page_list | ALL | NULL | NULL | NULL | NULL | 5 | Using where |
+
+
+- **Kolumna `key`:** `NULL`
+- **Wniosek:** plan nie wskazuje użycia indeksu (`type = ALL`, `possible_keys = NULL`). Baza przegląda całą tabelę (`rows = 5`) i sprawdza warunek `alias = 'filmy' AND status = 1` w każdym wierszu (`Using where`). Kolumna `alias` nie ma indeksu, więc baza nie ma z czego wybrać.
