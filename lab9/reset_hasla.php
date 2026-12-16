@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . "/includes/sesja.php";
 require_once __DIR__ . "/cfg/cfg_auth.php";
-require_once __DIR__ . "/contact.php";
+require_once __DIR__ . "src/contact.php";
 
 header("Cache-Control: no-store");
 header("Referrer-Policy: no-referrer");

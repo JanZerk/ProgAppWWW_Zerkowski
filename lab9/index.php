@@ -1,8 +1,8 @@
 <?php
 
 require_once __DIR__ . "/cfg/cfg.php";
-require_once __DIR__ . "/showpage.php";
-require_once __DIR__ . "/contact.php";
+require_once __DIR__ . "src/showpage.php";
+require_once __DIR__ . "src/contact.php";
 
 $projectId = "GymShop";
 $idp = $_GET['idp'] ?? 'glowna';

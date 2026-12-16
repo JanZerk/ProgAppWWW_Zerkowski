@@ -27,8 +27,12 @@ Jeśli Apache działa na innym porcie, dopisz go do adresu, np. `http://localhos
 6. Utwórz lokalnego użytkowika z dostępem SELECT i UPDATE do admin_accounts (Do logowania i resetu hasła)
 7. ADMIN_HASH wygeneruj wpisując do terminal php -r "echo password_hash('twoje_hasło', PASSWORD_DEFAULT);"
 8. Utwórz plik konfiguracyjny cfg.php i admin.cfg.php i cfg_auth.php, schematy plików znajdują się na repo.
+## Pliki według odpowiedzialności
 
-
+- **Widok:** `index.php`, `src/showpage.php`, `src/contact.php`
+- **Dostęp do bazy:** `admin/cfg_admin.php`, `cfg/cfg_auth.php`, `cfg/cfg.php`
+- **Panel:** `admin/admin.php`, `reset_hasla.php`, `src/contact.php`
+- **Wysyłka:** `src/contact.php`, `reset_hasla.php`, `cfg/cfg_mail.php`
 
 
 # Wyniki testów przed
@@ -139,3 +143,13 @@ WHERE alias = 'filmy' AND status = 1
 
 - **Kolumna `key`:** `NULL`
 - **Wniosek:** plan nie wskazuje użycia indeksu (`type = ALL`, `possible_keys = NULL`). Baza przegląda całą tabelę (`rows = 5`) i sprawdza warunek `alias = 'filmy' AND status = 1` w każdym wierszu (`Using where`). Kolumna `alias` nie ma indeksu, więc baza nie ma z czego wybrać.
+# Wyniki testów po
+
+| Próba | Kroki | Oczekiwany wynik | Rzeczywisty wynik |
+|---|---|---|---|
+| Widoki i katalog | Otwórz stronę główną i podstronę Filmy, sprawdź style i żądanie AJAX do `status.php`, wejdź pod nieznany alias, w katalogu przefiltruj produkty i odśwież stronę | Strona główna, Filmy, style i AJAX do `status.php` działają. Nieznany alias daje 404. Katalog filtruje produkty i zapamiętuje wybór. | Strona główna, Filmy, style i AJAX do `status.php` działają. Nieznany alias dał 404. Katalog filtruje produkty i zapamiętuje wybór. |
+| Edycja i dostęp do CMS | Zapisz treść jako szkic, sprawdź menu, opublikuj stronę i ponownie sprawdź menu, wyloguj się i otwórz ten sam adres edycji | Zapisz treść szkicu. Strona pojawia się w menu dopiero po publikacji. Po wylogowaniu ten sam adres edycji nie pokazuje formularza. | Treść szkicu została zapisana. Strona pojawiła się w menu dopiero po publikacji. Po wylogowaniu ten sam adres edycji nie pokazał formularza. |
+| Kontakt i poczta | Wyślij poprawne zgłoszenie, sprawdź kod odpowiedzi i Mailpit, odśwież stronę, wyłącz Mailpit i wyślij zgłoszenie po upływie limitu, następnie włącz pocztę | Poprawne zgłoszenie daje 303 i jedną wiadomość w Mailpit. Odświeżenie nie ponawia wysyłki. Przy wyłączonym Mailpit po upływie limitu widzisz 503. Włącz pocztę po próbie. | Poprawne zgłoszenie dało 303 i jedną wiadomość w Mailpit. Odświeżenie nie ponowiło wysyłki. Przy wyłączonym Mailpit po upływie limitu pojawił się 503. Poczta została włączona po próbie. |
+| Reset hasła i sesja | W pierwszym profilu przeglądarki zaloguj się i zapisz wybór w katalogu, w drugim zresetuj hasło, użyj linku ponownie, zaloguj się nowym hasłem, odśwież pierwszy profil | Zaloguj się i zapisz wybór w katalogu w pierwszym profilu przeglądarki. W drugim zresetuj hasło. Użyty link daje 400, nowe hasło działa. W pierwszym profilu po odświeżeniu dostęp do panelu znika, wybór zostaje. | Użyty link dał 400, nowe hasło działa. W pierwszym profilu po odświeżeniu dostęp do panelu zniknął, a wybór w katalogu został zachowany. |
+| Błąd danych przy edycji | W zalogowanym panelu otwórz własny adres edycji z `id` równym 0, sprawdź kod odpowiedzi i zawartość bazy | W zalogowanym panelu otwórz własny adres edycji z `id` równym 0. Serwer odrzuca ten identyfikator kodem 400. Treści w bazie pozostają bez zmian. | Serwer odrzucił identyfikator `id` równy 0 kodem 400. Treści w bazie pozostały bez zmian. |
+| Start z czystej kopii | W nowej kopii z Git wykonaj `composer install`, odtwórz bazę, konto, konfigurację i pocztę według README, sprawdź sklep, panel i wysyłkę | W nowej kopii z Git wykonaj `composer install`. Odtwórz bazę, konto, konfigurację i pocztę według README. Sklep, panel i wysyłka działają z tej kopii. | Po `composer install` i odtworzeniu bazy, konta, konfiguracji i poczty według README sklep, panel i wysyłka działają z nowej kopii. |
